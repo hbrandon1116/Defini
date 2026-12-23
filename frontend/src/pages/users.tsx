@@ -4,11 +4,11 @@ import { getGetMeQueryKey, getListUsersQueryKey, useCreateUser, useDeleteUser, u
 import type { CreateUserRequest, UpdateUserRequest, User } from "@/api-client";
 import { AlertCircle, Check, CircleUserRound, Edit3, KeyRound, Plus, ShieldCheck, Trash2, UserRound, UsersRound, X } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
-import { LoadingRows, PageHeader } from "@/components/app-shell";
+import { ConfirmDialog, LoadingRows, PageHeader } from "@/components/app-shell";
 
 type FormFields = { id: string; cedula: string; username: string; name: string; password: string; role: "admin" | "empleado"; isActive: boolean };
 
-const CEDULA_RE = /^[0-9]{5,20}$/;
+const CEDULA_RE = /^[A-Z0-9][A-Z0-9-]{4,19}$/;
 
 function apiMessage(error: unknown) {
   const value = error as { message?: string; response?: { data?: { error?: string; detail?: string } } };
@@ -27,7 +27,8 @@ export default function Users() {
   const remove = useDeleteUser({ request: { credentials: "include" } });
   const [isOpen, setIsOpen] = useState(false);
   const [editing, setEditing] = useState<User | null>(null);
-  const [fields, setFields] = useState<FormFields>({ id: "", username: "", name: "", password: "", role: "empleado", isActive: true });
+  const [deleteTarget, setDeleteTarget] = useState<User | null>(null);
+  const [fields, setFields] = useState<FormFields>({ id: "", cedula: "", username: "", name: "", password: "", role: "empleado", isActive: true });
   const [errors, setErrors] = useState<Partial<Record<keyof FormFields, string>>>({});
   const [notice, setNotice] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const busy = create.isPending || update.isPending;
@@ -53,24 +54,25 @@ export default function Users() {
     const nextErrors: Partial<Record<keyof FormFields, string>> = {};
     const cedula = fields.cedula.trim().toUpperCase();
     if (!cedula) nextErrors.cedula = "La cédula es obligatoria.";
-    else if (!CEDULA_RE.test(cedula)) nextErrors.cedula = "La cédula debe contener solo números (entre 5 y 20 dígitos).";
+    else if (!CEDULA_RE.test(cedula)) nextErrors.cedula = "Usa entre 5 y 20 letras, números o guiones.";
     if (!fields.name.trim()) nextErrors.name = "Escribe el nombre de la persona.";
     if (!fields.username.trim()) nextErrors.username = "El usuario es obligatorio.";
     else if (!editing && fields.username.trim().length < 3) nextErrors.username = "Usa al menos 3 caracteres.";
     if (!editing && !fields.password.trim()) nextErrors.password = "La contraseña es obligatoria al crear un usuario.";
+    else if (fields.password.trim() && fields.password.length < 8) nextErrors.password = "Usa al menos 8 caracteres para la contraseña.";
     if (fields.role !== "admin" && fields.role !== "empleado") nextErrors.role = "Selecciona un rol válido.";
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
 
     if (editing) {
-      const payload: UpdateUserRequest = { id: cedula, name: fields.name.trim(), role: fields.role, isActive: fields.isActive };
+      const payload: UpdateUserRequest = { id: cedula, cedula, name: fields.name.trim(), role: fields.role, isActive: fields.isActive };
       if (fields.password.trim()) payload.password = fields.password;
       update.mutate({ id: editing.id, data: payload }, {
         onSuccess: () => { refresh(); setIsOpen(false); setNotice({ type: "success", text: `Se actualizaron los datos de ${fields.name.trim()}.` }); },
         onError: (error) => setNotice({ type: "error", text: apiMessage(error) }),
       });
     } else {
-      const payload: CreateUserRequest = { id: cedula, username: fields.username.trim(), name: fields.name.trim(), password: fields.password, role: fields.role };
+      const payload: CreateUserRequest = { id: cedula, cedula, username: fields.username.trim(), name: fields.name.trim(), password: fields.password, role: fields.role };
       create.mutate({ data: payload }, {
         onSuccess: () => { refresh(); setIsOpen(false); setNotice({ type: "success", text: `La cuenta de ${fields.name.trim()} ya está creada.` }); },
         onError: (error) => setNotice({ type: "error", text: apiMessage(error) }),
@@ -82,11 +84,15 @@ export default function Users() {
       setNotice({ type: "error", text: "No puedes eliminar la cuenta con la que tienes esta sesión abierta." });
       return;
     }
-    if (!window.confirm(`¿Eliminar la cuenta de ${record.name}? Esta acción no se puede deshacer.`)) return;
+    setDeleteTarget(record);
+  };
+  const confirmDeleteUser = () => {
+    if (!deleteTarget) return;
+    const record = deleteTarget;
     setNotice(null);
     remove.mutate({ id: record.id }, {
-      onSuccess: () => { refresh(); setNotice({ type: "success", text: `Se eliminó la cuenta de ${record.name}.` }); },
-      onError: (error) => setNotice({ type: "error", text: apiMessage(error) }),
+      onSuccess: () => { refresh(); setDeleteTarget(null); setNotice({ type: "success", text: `Se envió a la papelera la cuenta de ${record.name}.` }); },
+      onError: (error) => { setDeleteTarget(null); setNotice({ type: "error", text: apiMessage(error) }); },
     });
   };
   const setField = <K extends keyof FormFields>(field: K, value: FormFields[K]) => {
@@ -131,7 +137,7 @@ export default function Users() {
         <header className="modal-heading"><div><div className="modal-kicker">{editing ? "ACTUALIZAR CUENTA" : "NUEVO ACCESO"}</div><h2 id="user-modal-title">{editing ? "Editar usuario" : "Crear usuario"}</h2><p>{editing ? "Ajusta los datos y el acceso de esta persona." : "Registra a una persona del equipo."}</p></div><button type="button" className="icon-button modal-close" onClick={closeModal} aria-label="Cerrar" data-testid="button-close-user-modal"><X size={19} /></button></header>
         <form onSubmit={submit} noValidate>
           <div className="modal-body">
-            <div className="form-field"><label htmlFor="user-id">Cédula <span>*</span></label><input id="user-id" value={fields.cedula} onChange={(event) => setField("cedula", event.target.value)} placeholder="Ej. 1234567890" autoComplete="off" aria-invalid={!!errors.cedula} data-testid="input-user-id" />{errors.cedula && <small className="field-error">{errors.cedula}</small>}<small className="field-hint">{editing ? "Puedes actualizar la cédula si hubo un error al registrarla." : "Ingresa la cédula numérica del empleado."}</small></div>
+            <div className="form-field"><label htmlFor="user-id">Cédula <span>*</span></label><input id="user-id" value={fields.cedula} onChange={(event) => setField("cedula", event.target.value)} placeholder="Ej. 1234567890" autoComplete="off" aria-invalid={!!errors.cedula} data-testid="input-user-id" />{errors.cedula && <small className="field-error">{errors.cedula}</small>}<small className="field-hint">{editing ? "Puedes actualizar la cédula si hubo un error al registrarla." : "Ingresa la cédula con la que se identificará a esta persona."}</small></div>
             <div className="form-field"><label htmlFor="user-name">Nombre completo <span>*</span></label><input id="user-name" value={fields.name} onChange={(event) => setField("name", event.target.value)} placeholder="Ej. Camila Rodríguez" aria-invalid={!!errors.name} data-testid="input-user-name" />{errors.name && <small className="field-error">{errors.name}</small>}</div>
             <div className="form-field"><label htmlFor="user-username">Usuario de acceso <span>*</span></label><div className="username-input"><span>@</span><input id="user-username" value={fields.username} onChange={(event) => setField("username", event.target.value)} placeholder="camila.rodriguez" readOnly={!!editing} aria-invalid={!!errors.username} data-testid="input-user-username" /></div>{errors.username && <small className="field-error">{errors.username}</small>}{editing && <small className="field-hint">El usuario de acceso no se puede modificar.</small>}</div>
             <div className="form-field"><label htmlFor="user-password">Contraseña {editing ? <span className="optional-label">OPCIONAL</span> : <span>*</span>}</label><input id="user-password" type="password" autoComplete="new-password" value={fields.password} onChange={(event) => setField("password", event.target.value)} placeholder={editing ? "Dejar en blanco para conservarla" : "Define una contraseña"} aria-invalid={!!errors.password} data-testid="input-user-password" />{errors.password && <small className="field-error">{errors.password}</small>}{editing && <small className="field-hint">Nunca mostramos la contraseña actual.</small>}</div>
@@ -143,6 +149,15 @@ export default function Users() {
         </form>
       </section>
     </div>}
+    {deleteTarget && <ConfirmDialog
+      title="Enviar cuenta a la papelera"
+      description={<><strong>{deleteTarget.name}</strong> perderá el acceso y su cuenta podrá restaurarse desde la papelera.</>}
+      confirmLabel="Mover a papelera"
+      pendingLabel="Moviendo…"
+      isPending={remove.isPending}
+      onConfirm={confirmDeleteUser}
+      onCancel={() => setDeleteTarget(null)}
+    />}
   </div>;
 }
 

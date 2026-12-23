@@ -1,12 +1,13 @@
 import { useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, useMutation } from "@tanstack/react-query";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
-import { AlertCircle, Check, Edit3, Plus, Tags, Trash2, X } from "lucide-react";
+import { AlertCircle, Check, Edit3, Plus, Tags, Trash2, RotateCcw, X } from "lucide-react";
 import { getListCategoriesQueryKey, getListProductsQueryKey, useCreateCategory, useDeleteCategory, useListCategories, useUpdateCategory } from "@/api-client";
 import type { Category, CreateCategoryRequest } from "@/api-client";
-import { LoadingRows, PageHeader } from "@/components/app-shell";
+import { ConfirmDialog, LoadingRows, PageHeader } from "@/components/app-shell";
+import { apiUrl, fetchWithCsrf } from "@/api-client";
 
 const schema = z.object({
   name: z.string().trim().min(1, "El nombre es obligatorio."),
@@ -24,8 +25,26 @@ export default function ProductTypes() {
   const create = useCreateCategory({ request: { credentials: "include" } });
   const update = useUpdateCategory({ request: { credentials: "include" } });
   const remove = useDeleteCategory({ request: { credentials: "include" } });
+
+  const restore = useMutation({
+    mutationFn: async ({ id }: { id: string }) => {
+      const res = await fetchWithCsrf(apiUrl(`categories/restore/${encodeURIComponent(id)}/`), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+      });
+      if (!res.ok) throw new Error("No se pudo restaurar la categoría");
+      return res.json();
+    },
+    onSuccess: () => {
+      refresh();
+      setFeedback({ type: "success", message: "Categoría restaurada con éxito." });
+    },
+    onError: (error: any) => setFeedback({ type: "error", message: apiMessage(error) }),
+  });
+
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Category | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Category | null>(null);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
   const form = useForm<Fields>({ resolver: zodResolver(schema), defaultValues: { name: "", description: "" } });
   const busy = create.isPending || update.isPending;
@@ -61,11 +80,15 @@ export default function ProductTypes() {
       setFeedback({ type: "error", message: "No se puede eliminar: este tipo todavía tiene productos asociados." });
       return;
     }
-    if (!window.confirm(`¿Eliminar el tipo “${category.name}”? Esta acción no se puede deshacer.`)) return;
+    setDeleteTarget(category);
+  };
+  const confirmDeleteType = () => {
+    if (!deleteTarget) return;
+    const category = deleteTarget;
     setFeedback(null);
     remove.mutate({ id: category.id }, {
-      onSuccess: () => { refresh(); setFeedback({ type: "success", message: `Se eliminó “${category.name}”.` }); },
-      onError: (error) => setFeedback({ type: "error", message: apiMessage(error) }),
+      onSuccess: () => { refresh(); setDeleteTarget(null); setFeedback({ type: "success", message: `Se eliminó “${category.name}”.` }); },
+      onError: (error) => { setDeleteTarget(null); setFeedback({ type: "error", message: apiMessage(error) }); },
     });
   };
   const categories = categoriesQuery.data ?? [];
@@ -95,5 +118,14 @@ export default function ProductTypes() {
         </form>
       </section>
     </div>}
+    {deleteTarget && <ConfirmDialog
+      title="Eliminar tipo de producto"
+      description={<>Se eliminará <strong>{deleteTarget.name}</strong>. Esta acción no se puede deshacer.</>}
+      confirmLabel="Eliminar tipo"
+      pendingLabel="Eliminando…"
+      isPending={remove.isPending}
+      onConfirm={confirmDeleteType}
+      onCancel={() => setDeleteTarget(null)}
+    />}
   </div>;
 }

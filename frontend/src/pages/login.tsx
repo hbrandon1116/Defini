@@ -8,7 +8,7 @@ export default function Login() {
   const [, navigate] = useLocation();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  useEffect(() => { if (user) navigate(user.role === "admin" ? "/usuarios" : "/inventario"); }, [user, navigate]);
+  useEffect(() => { if (user) navigate(user.role === "admin" ? "/resumen" : "/ventas"); }, [user, navigate]);
   return (
     <main className="login-page">
       <section className="login-side">

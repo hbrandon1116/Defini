@@ -48,7 +48,10 @@ class Product(models.Model):
     current_stock = models.DecimalField(max_digits=12, decimal_places=4)
     min_stock = models.DecimalField(max_digits=12, decimal_places=4)
     price = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    unit_cost = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
     expiry_date = models.DateField(null=True, blank=True)
+    supplier = models.CharField(max_length=255, null=True, blank=True)
+    received_date = models.DateField(null=True, blank=True)
     is_deleted = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -70,6 +73,8 @@ class Movement(models.Model):
     previous_stock = models.DecimalField(max_digits=12, decimal_places=4)
     new_stock = models.DecimalField(max_digits=12, decimal_places=4)
     notes = models.TextField(null=True, blank=True)
+    supplier = models.CharField(max_length=255, null=True, blank=True)
+    received_date = models.DateField(null=True, blank=True)
     created_by = models.ForeignKey(
         User,
         on_delete=models.SET_NULL,
@@ -90,6 +95,8 @@ class Sale(models.Model):
     total = models.DecimalField(max_digits=14, decimal_places=2)
     notes = models.TextField(null=True, blank=True)
     customer_info = models.TextField(null=True, blank=True)
+    customer_document = models.CharField(max_length=30, null=True, blank=True)
+    invoice_number = models.CharField(max_length=20, null=True, blank=True)
     status = models.CharField(max_length=50, default="activa")
     created_by = models.ForeignKey(
         User,
@@ -121,9 +128,27 @@ class SaleItem(models.Model):
     quantity = models.DecimalField(max_digits=12, decimal_places=4)
     unit_price = models.DecimalField(max_digits=12, decimal_places=2)
     subtotal = models.DecimalField(max_digits=14, decimal_places=2)
+    tax_rate = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    tax_amount = models.DecimalField(max_digits=14, decimal_places=2, default=0)
 
     class Meta:
         db_table = "sale_items"
+        managed = False
+
+
+class SaleCancellationRequest(models.Model):
+    id = models.CharField(primary_key=True, max_length=50)
+    sale = models.ForeignKey(Sale, on_delete=models.CASCADE, db_column="sale_id")
+    requested_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, db_column="requested_by")
+    reviewed_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, db_column="reviewed_by", related_name="reviewed_sale_cancellations")
+    status = models.CharField(max_length=20, default="pendiente")
+    reason = models.TextField(null=True, blank=True)
+    review_note = models.TextField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "sale_cancellation_requests"
         managed = False
 
 

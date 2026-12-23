@@ -8,7 +8,11 @@ import { AuthProvider, useAuth } from "@/hooks/use-auth";
 import Login from "@/pages/login";
 import Users from "@/pages/users";
 import Inventory from "@/pages/inventory";
+import Movements from "@/pages/movements";
 import ProductTypes from "@/pages/product-types";
+import TrashBox from "@/pages/TrashBox";
+import Sales from "@/pages/sales";
+import Reports from "@/pages/reports";
 import NotFound from "@/pages/not-found";
 import { Route, Switch, useLocation, Router as WouterRouter } from "wouter";
 import { KeyRound, LogOut } from "lucide-react";
@@ -19,7 +23,7 @@ function Home() {
   const { user, isLoading } = useAuth();
   const [, navigate] = useLocation();
   useEffect(() => {
-    if (!isLoading) navigate(user ? (user.role === "admin" ? "/usuarios" : "/inventario") : "/login");
+    if (!isLoading) navigate(user ? (user.role === "admin" ? "/resumen" : "/inventario") : "/login");
   }, [isLoading, user, navigate]);
   return <div className="auth-loading"><div className="loading-mark" /><span>Preparando tu espacio</span></div>;
 }
@@ -47,7 +51,12 @@ function Router() {
     <Route path="/login" component={Login} />
     <Route path="/usuarios">{() => <Protected adminOnly><AppShell><Users /></AppShell></Protected>}</Route>
     <Route path="/inventario">{() => <Protected><AppShell><Inventory /></AppShell></Protected>}</Route>
+    <Route path="/movimientos">{() => <Protected><AppShell><Movements /></AppShell></Protected>}</Route>
+    <Route path="/ventas">{() => <Protected><AppShell><Sales /></AppShell></Protected>}</Route>
+    <Route path="/resumen">{() => <Protected adminOnly><AppShell><Reports /></AppShell></Protected>}</Route>
+    <Route path="/reportes">{() => <Protected adminOnly><AppShell><Reports /></AppShell></Protected>}</Route>
     <Route path="/tipos-producto">{() => <Protected adminOnly><AppShell><ProductTypes /></AppShell></Protected>}</Route>
+    <Route path="/papelera">{() => <Protected adminOnly><AppShell><TrashBox /></AppShell></Protected>}</Route>
     <Route path="/acceso-restringido">{() => <Protected><Restricted /></Protected>}</Route>
     <Route component={NotFound} />
   </Switch></RoutedErrorBoundary>;

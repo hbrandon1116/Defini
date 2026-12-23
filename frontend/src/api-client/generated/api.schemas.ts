@@ -57,8 +57,14 @@ export interface Product {
   unit: string;
   currentStock: number;
   minStock: number;
-  price?: number;
+  price?: number | null;
+  costPrice?: number | null;
+  supplier?: string | null;
+  receivedDate?: string | null;
   isLowStock: boolean;
+  expiryDate?: string | null;
+  isExpired?: boolean;
+  isExpiringSoon?: boolean;
   createdAt?: string;
 }
 
@@ -69,7 +75,11 @@ export interface CreateProductRequest {
   unit: string;
   currentStock: number;
   minStock: number;
-  price?: number;
+  price?: number | null;
+  costPrice?: number | null;
+  supplier?: string | null;
+  receivedDate?: string | null;
+  expiryDate?: string | null;
 }
 
 export type MovementType = (typeof MovementType)[keyof typeof MovementType];
@@ -89,6 +99,8 @@ export interface Movement {
   previousStock: number;
   newStock: number;
   notes?: string;
+  supplier?: string | null;
+  receivedDate?: string | null;
   createdBy?: string;
   createdAt: string;
 }
@@ -107,6 +119,8 @@ export interface CreateMovementRequest {
   type: CreateMovementRequestType;
   quantity: number;
   notes?: string;
+  supplier?: string;
+  receivedDate?: string;
 }
 
 export interface SaleItem {
@@ -116,23 +130,31 @@ export interface SaleItem {
   quantity: number;
   unitPrice: number;
   subtotal: number;
+  taxRate?: number;
+  taxAmount?: number;
   unit: string;
 }
 
 export interface Sale {
   id: string;
+  invoiceNumber?: string;
   total: number;
   notes?: string;
+  customerInfo?: Record<string, unknown> | string | null;
+  customerDocument?: string | null;
   status: string;
   createdBy?: string;
   createdAt: string;
-  itemCount: number;
+  itemCount?: number;
 }
 
 export interface SaleDetail {
   id: string;
+  invoiceNumber?: string;
   total: number;
   notes?: string;
+  customerInfo?: Record<string, unknown> | string | null;
+  customerDocument?: string | null;
   status: string;
   createdBy?: string;
   createdAt: string;
@@ -147,6 +169,8 @@ export type CreateSaleRequestItemsItem = {
 
 export interface CreateSaleRequest {
   items: CreateSaleRequestItemsItem[];
+  customerInfo: string;
+  customerDocument: string;
   notes?: string;
 }
 
@@ -159,6 +183,7 @@ export const UserRole = {
 
 export interface User {
   id: string;
+  cedula: string;
   username: string;
   name: string;
   role: UserRole;
@@ -175,6 +200,7 @@ export const CreateUserRequestRole = {
 
 export interface CreateUserRequest {
   id: string;
+  cedula?: string;
   username: string;
   name: string;
   password: string;
@@ -191,6 +217,7 @@ export const UpdateUserRequestRole = {
 
 export interface UpdateUserRequest {
   id?: string;
+  cedula?: string;
   name?: string;
   role?: UpdateUserRequestRole;
   isActive?: boolean;
@@ -200,6 +227,7 @@ export interface UpdateUserRequest {
 export interface DashboardStats {
   totalProducts: number;
   lowStockProducts: number;
+  expiringProducts: number;
   totalCategories: number;
   recentMovements: number;
   totalValue: number;
@@ -217,6 +245,9 @@ export type ListMovementsParams = {
   productId?: string;
   type?: ListMovementsType;
   limit?: number;
+  offset?: number;
+  dateFrom?: string;
+  dateTo?: string;
 };
 
 export type ListMovementsType =
@@ -230,4 +261,8 @@ export const ListMovementsType = {
 
 export type ListSalesParams = {
   limit?: number;
+  offset?: number;
+  dateFrom?: string;
+  dateTo?: string;
+  status?: "activa" | "cancelada";
 };

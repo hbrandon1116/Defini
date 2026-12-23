@@ -8,6 +8,18 @@ export type BodyType<T> = T;
 
 const NO_BODY_STATUS = new Set([204, 205, 304]);
 const DEFAULT_JSON_ACCEPT = "application/json, application/problem+json";
+const APP_BASE_PATH = import.meta.env.BASE_URL.replace(/\/+$/, "");
+
+export function apiUrl(path: string): string {
+  return `${APP_BASE_PATH}/api/${path.replace(/^\/+/, "")}`;
+}
+
+function withArtifactBasePath(url: string): string {
+  if (url === "/api" || url.startsWith("/api/")) {
+    return `${APP_BASE_PATH}${url}`;
+  }
+  return url;
+}
 
 function isRequest(input: RequestInfo | URL): input is Request {
   return typeof Request !== "undefined" && input instanceof Request;
@@ -29,6 +41,29 @@ function resolveUrl(input: RequestInfo | URL): string {
   if (typeof input === "string") return input;
   if (isUrl(input)) return input.toString();
   return input.url;
+}
+
+function readCsrfCookie(): string | null {
+  if (typeof document === "undefined") return null;
+  const value = document.cookie.split("; ").find((cookie) => cookie.startsWith("csrftoken="))?.slice("csrftoken=".length);
+  return value ? decodeURIComponent(value) : null;
+}
+
+export async function fetchWithCsrf(input: RequestInfo | URL, options: RequestInit = {}): Promise<Response> {
+  const method = resolveMethod(input, options.method);
+  const headers = mergeHeaders(isRequest(input) ? input.headers : undefined, options.headers);
+  if (!["GET", "HEAD", "OPTIONS", "TRACE"].includes(method)) {
+    let token = readCsrfCookie();
+    if (!token) {
+      const response = await fetch(`${APP_BASE_PATH}/api/auth/csrf/`, { credentials: "include" });
+      if (!response.ok) throw new Error("No fue posible iniciar la verificación de seguridad.");
+      const result = (await response.json()) as { csrfToken?: string };
+      token = result.csrfToken ?? readCsrfCookie();
+    }
+    if (!token) throw new Error("No fue posible verificar la solicitud. Recarga la página e inténtalo de nuevo.");
+    headers.set("X-CSRFToken", token);
+  }
+  return fetch(input, { ...options, method, headers, credentials: options.credentials ?? "include" });
 }
 
 function mergeHeaders(...sources: Array<HeadersInit | undefined>): Headers {
@@ -297,9 +332,12 @@ export async function customFetch<T = unknown>(
     headers.set("accept", DEFAULT_JSON_ACCEPT);
   }
 
-  const requestInfo = { method, url: resolveUrl(input) };
+  const originalUrl = resolveUrl(input);
+  const requestUrl = withArtifactBasePath(originalUrl);
+  const requestInfo = { method, url: requestUrl };
+  const requestInput = typeof input === "string" ? requestUrl : input;
 
-  const response = await fetch(input, { ...init, method, headers });
+  const response = await fetchWithCsrf(requestInput, { ...init, method, headers });
 
   if (!response.ok) {
     const errorData = await parseErrorBody(response, method);

@@ -19,7 +19,7 @@ $script:StartedPids = @()
 function Write-Banner {
     Write-Host ""
     Write-Host "============================================================" -ForegroundColor Cyan
-    Write-Host "  DEFINI - MINIPROYECTO DE INVENTARIO (SPRINT 2)" -ForegroundColor White
+    Write-Host "  DEFINI - MINIPROYECTO DE INVENTARIO (SPRINT 3)" -ForegroundColor White
     Write-Host "============================================================" -ForegroundColor Cyan
 }
 function Write-Section { param([string]$Text) Write-Host ""; Write-Host ">>> $Text" -ForegroundColor Cyan }

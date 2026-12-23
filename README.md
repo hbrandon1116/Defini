@@ -1,93 +1,61 @@
-# Defini — Miniproyecto de Inventario (Sprint 2)
+# Defini — Miniproyecto de inventario, Sprint 5
 
-Proyecto fuente separado por capas: `frontend/` contiene React + TypeScript y `backend/` contiene Django + SQLite. No incluye archivos `.bat` ni `.sh`; los servicios se ejecutan con comandos desde terminal.
+Este paquete conserva la versión corregida del Sprint 2 y agrega las funciones de inventario del Sprint 3. Incluye frontend, backend Django y la base de datos SQLite recibida.
 
-## Estructura
+## Funciones incluidas
+
+- Usuarios, roles, validación de acceso y cédula en el formulario de creación.
+- Administración de tipos de producto.
+- Consulta, creación, actualización y eliminación recuperable de productos.
+- Registro de entradas y salidas con actualización inmediata del stock.
+- Rechazo de salidas cuando no hay existencias suficientes.
+- Alertas de stock crítico y de productos vencidos o próximos a vencer.
+- Historial filtrable de movimientos.
+- Registro de ventas con validación de existencias, descuento automático y factura imprimible.
+- Resumen de ventas, productos con stock crítico, valor del inventario y exportación de reportes CSV.
+- Proveedor y fecha de recepción en los productos; los productos nuevos reciben por defecto la fecha local del día.
+- Costo unitario separado del precio de venta; el valor del inventario se calcula con el costo.
+- Anulación de ventas con devolución de existencias. El historial impide eliminar permanentemente productos vinculados.
+- Cada entrada puede conservar su proveedor y fecha de recepción en el movimiento; los datos más recientes también actualizan la ficha del producto.
+- Los empleados pueden registrar entradas y salidas con motivo. Los ajustes de stock y la administración del catálogo siguen bajo control administrativo.
+- Las ventas de productos vencidos o sin precio válido se rechazan desde el servidor, y cada empleado consulta únicamente sus ventas.
+- Exportación de inventario, ventas y movimientos generada en el servidor, sin el límite de 500 registros.
+- La API protege las acciones con sesión vigente, permisos por rol y token CSRF.
+
+Las eliminaciones de productos van a la papelera; la eliminación permanente se confirma desde esa sección.
+
+## Estructura del ZIP descargable
 
 ```text
-miniproyecto-defini-sprint-2/
-├── frontend/
-│   ├── public/             # Logo, imágenes e iconos
-│   ├── src/
-│   │   ├── api-client/     # Cliente HTTP tipado
-│   │   ├── components/     # Componentes de interfaz
-│   │   ├── hooks/          # Sesión y estado compartido
-│   │   └── pages/          # Inicio de sesión, usuarios e inventario
-│   ├── index.html
-│   ├── package.json
-│   ├── tsconfig.json
-│   └── vite.config.ts
-└── backend/
-    ├── api/                # Modelos, vistas y rutas REST
-    ├── inventario/         # Configuración Django y SQLite
-    ├── requirements.txt
-    └── run.py
+frontend/   Interfaz React, TypeScript y Vite
+backend/    API Django, reglas de negocio y archivos de configuración
+backend/data/inventario.sqlite3   Base SQLite con los datos del archivo recibido
 ```
 
-El ZIP incluye `backend/data/inventario.sqlite3` con una copia de los datos de prueba actuales del proyecto principal: 2 usuarios, 3 tipos y 16 productos. Se conservaron los hashes de contraseña, no las contraseñas en texto; por eso las cuentas actuales y la contraseña del administrador siguen funcionando.
-
-## Identificadores
-
-Los registros no usan ids numéricos autoincrementales. Cada uno tiene un código legible:
-
-- **Usuarios**: la cédula de la persona (ej. `V-12345678`). Se escribe al crear la cuenta y se puede corregir al editarla.
-- **Tipos de producto**: `CAT-001`, `CAT-002`...
-- **Productos**: `PRO-0001`, `PRO-0002`...
-- **Movimientos**: `MOV-000001`, `MOV-000002`...
-- **Ventas**: `VEN-000001`, `VEN-000002`...
-- **Detalles de venta**: `DET-000001`, `DET-000002`...
-
-Al abrir una base anterior con ids numéricos, `backend/run.py` la convierte automáticamente y guarda una copia de seguridad `inventario.sqlite3.bak-AAAAmmdd-HHMMSS` en `backend/data/`.
+El paquete descargable no incluye entornos virtuales, dependencias instaladas, contraseñas en texto plano ni scripts `.bat` o `.ps1`.
 
 ## Requisitos
 
-- Python 3.11 o superior.
-- Node.js 20.19 o superior (o 22.12 o superior) y npm.
-- Internet la primera vez para instalar las dependencias.
+- Python 3.11 o posterior.
+- Node.js 20.19 o posterior y npm.
 
-## Inicio rápido en Windows (recomendado)
+## Ejecución local
 
-Haz doble clic en **`Iniciar-Defini.bat`**. El iniciador verifica Python y Node.js, crea el entorno virtual si falta, instala o repara las dependencias, revisa la base de datos, comprueba los puertos y muestra las direcciones de acceso. Después arranca backend y frontend en modo LAN y deja la salida de ambos en tiempo real en esa misma ventana.
-
-Archivos incluidos:
-
-- `Iniciar-Defini.bat`: arranca todo con un doble clic en una sola ventana.
-- `Actualizar-Defini.bat`: actualiza dependencias compatibles de Python y npm.
-- `Detener-Defini.bat`: detiene backend y frontend desde otra ventana.
-
-Para detener todo usa **Ctrl+C** en la ventana del iniciador o ejecuta `Detener-Defini.bat`. Si otro dispositivo no conecta por LAN, permite Python y Node en el firewall para redes privadas.
-
-## Ejecutar en modo desarrollo
-
-Abre dos terminales en la carpeta descomprimida.
-
-### Terminal 1: backend
+Instala las dependencias del backend una vez:
 
 ```bash
 cd backend
-python -m venv .venv
+pip install -r requirements.txt
 ```
 
-Activa el entorno virtual:
+En una terminal, inicia la API:
 
 ```bash
-# Windows PowerShell
-.venv\Scripts\Activate.ps1
-
-# macOS o Linux
-source .venv/bin/activate
-```
-
-Instala y ejecuta:
-
-```bash
-python -m pip install -r requirements.txt
+cd backend
 python run.py
 ```
 
-El administrador y las demás cuentas de prueba ya vienen en la base incluida. Usa el mismo usuario y contraseña del proyecto principal. Si eliminas el archivo SQLite, el backend creará una base nueva y mostrará una contraseña temporal para un administrador nuevo.
-
-### Terminal 2: frontend
+En otra terminal, inicia el frontend:
 
 ```bash
 cd frontend
@@ -95,30 +63,12 @@ npm install
 npm run dev
 ```
 
-En el mismo computador abre <http://localhost:5173>. Vite reenvía las llamadas `/api` al backend en el puerto 8080.
+Abre `http://localhost:5173`. El frontend se conecta a la API local en `http://localhost:8080/api/`.
 
-## Acceso desde la LAN
+## Uso en una red local
 
-Conecta ambos servicios y los dispositivos cliente a la misma red local. En los otros dispositivos abre `http://IP-DEL-COMPUTADOR:5173`, usando la IPv4 del equipo que ejecuta los servicios. Si hace falta, permite Node y Python en el firewall para redes privadas; no desactives el firewall completo. No configures reenvío de puertos del router ni publiques la aplicación en Internet.
+El frontend escucha en todas las interfaces de red. Para abrirlo desde otro dispositivo de la misma red, usa la IP local del computador que lo ejecuta y permite el puerto del frontend en el firewall de la red privada. No configures reenvío de puertos del router ni lo expongas a Internet.
 
-## Compilar la interfaz
+## Datos y credenciales
 
-Desde `frontend/`:
-
-```bash
-npm run build
-```
-
-La salida queda en `frontend/dist/`. El backend la sirve en `/` si existe; para trabajar en desarrollo usa el servidor Vite descrito arriba.
-
-## Funciones del Sprint 2
-
-- Validar los campos obligatorios.
-- Crear, listar, actualizar y eliminar usuarios.
-- Asignar roles de administrador y empleado y validar sus accesos.
-- Cerrar sesión.
-- Crear, listar, actualizar y eliminar tipos de producto.
-- Registrar y listar productos del inventario.
-- Buscar productos y filtrar por tipo.
-
-La base local conserva sus datos al detener y volver a ejecutar el backend. Si vas a usar información real, no compartas la carpeta `backend/data/`, porque contiene las cuentas y los datos guardados.
+La base SQLite conserva los registros del archivo recibido, incluidos los usuarios y datos de prueba. No contiene contraseñas legibles; inicia sesión con las credenciales que ya usa el equipo. La clave de sesión se genera localmente al primer inicio y se guarda en `backend/data/.session_secret`.

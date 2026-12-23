@@ -1,6 +1,9 @@
-.venv/
-backend/data/
-frontend/node_modules/
-frontend/dist/
-__pycache__/
-*.py[cod]
+backend/data/.session_secret
+backend/data/*.bak-*
+backend/**/__pycache__/
+backend/**/*.py[cod]
+node_modules/
+dist/
+
+*.rar
+backend/data/*.sqlite3

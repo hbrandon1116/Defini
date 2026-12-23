@@ -87,7 +87,10 @@ schema_statements = [
         current_stock DECIMAL(12, 4) NOT NULL DEFAULT 0,
         min_stock DECIMAL(12, 4) NOT NULL DEFAULT 0,
         price DECIMAL(12, 2) NULL,
+        unit_cost DECIMAL(12, 2) NULL,
         expiry_date DATE NULL,
+        supplier VARCHAR(255) NULL,
+        received_date DATE NULL,
         created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
     """,
@@ -101,6 +104,8 @@ schema_statements = [
         previous_stock DECIMAL(12, 4) NOT NULL,
         new_stock DECIMAL(12, 4) NOT NULL,
         notes TEXT NULL,
+        supplier VARCHAR(255) NULL,
+        received_date DATE NULL,
         created_by VARCHAR(20) NULL REFERENCES users(id)
             ON DELETE SET NULL ON UPDATE CASCADE,
         created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -112,6 +117,8 @@ schema_statements = [
         total DECIMAL(14, 2) NOT NULL,
         notes TEXT NULL,
         customer_info TEXT NULL,
+        customer_document VARCHAR(30) NULL,
+        invoice_number VARCHAR(20) NULL,
         status VARCHAR(50) NOT NULL DEFAULT 'activa',
         created_by VARCHAR(20) NULL REFERENCES users(id)
             ON DELETE SET NULL ON UPDATE CASCADE,
@@ -127,8 +134,30 @@ schema_statements = [
             ON DELETE CASCADE ON UPDATE CASCADE,
         quantity DECIMAL(12, 4) NOT NULL,
         unit_price DECIMAL(12, 2) NOT NULL,
-        subtotal DECIMAL(14, 2) NOT NULL
+        subtotal DECIMAL(14, 2) NOT NULL,
+        tax_rate DECIMAL(5, 2) NOT NULL DEFAULT 0,
+        tax_amount DECIMAL(14, 2) NOT NULL DEFAULT 0
     )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS sale_cancellation_requests (
+        id VARCHAR(50) PRIMARY KEY,
+        sale_id VARCHAR(20) NOT NULL REFERENCES sales(id)
+            ON DELETE CASCADE ON UPDATE CASCADE,
+        requested_by VARCHAR(20) NULL REFERENCES users(id)
+            ON DELETE SET NULL ON UPDATE CASCADE,
+        reviewed_by VARCHAR(20) NULL REFERENCES users(id)
+            ON DELETE SET NULL ON UPDATE CASCADE,
+        status VARCHAR(20) NOT NULL DEFAULT 'pendiente',
+        reason TEXT NULL,
+        review_note TEXT NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        reviewed_at DATETIME NULL
+    )
+    """,
+    """
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_sale_cancel_pending
+    ON sale_cancellation_requests (sale_id) WHERE status = 'pendiente'
     """,
     """
     CREATE TABLE IF NOT EXISTS audit_logs (
@@ -281,8 +310,9 @@ def migrate_legacy_ids():
                 """
                 INSERT INTO products
                     (id, name, description, category_id, unit, current_stock,
-                     min_stock, price, expiry_date, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     min_stock, price, expiry_date, created_at, unit_cost,
+                     supplier, received_date)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 [
                     product_map[row["id"]],
@@ -295,6 +325,9 @@ def migrate_legacy_ids():
                     row["price"],
                     row["expiry_date"],
                     row["created_at"],
+                    row.get("unit_cost") if row.get("unit_cost") is not None else row["price"],
+                    row.get("supplier"),
+                    row.get("received_date"),
                 ],
             )
 
@@ -390,8 +423,83 @@ def migrate_legacy_ids():
 migrate_legacy_ids()
 
 with connection.cursor() as cursor:
+    cursor.execute("PRAGMA table_info(products)")
+    existing_product_columns = {column[1] for column in cursor.fetchall()}
+    cursor.execute("PRAGMA table_info(movements)")
+    existing_movement_columns = {column[1] for column in cursor.fetchall()}
+    cursor.execute("PRAGMA table_info(sales)")
+    existing_sale_columns = {column[1] for column in cursor.fetchall()}
+    cursor.execute("PRAGMA table_info(sale_items)")
+    existing_sale_item_columns = {column[1] for column in cursor.fetchall()}
+    required_product_columns = {"supplier", "received_date", "unit_cost"}
+    missing_product_columns = required_product_columns - existing_product_columns
+    missing_movement_columns = {"supplier", "received_date"} - existing_movement_columns
+    missing_sale_columns = {"customer_document", "invoice_number"} - existing_sale_columns
+    missing_sale_item_columns = {"tax_rate", "tax_amount"} - existing_sale_item_columns
+    needs_schema_backup = any((missing_product_columns, missing_movement_columns, missing_sale_columns, missing_sale_item_columns))
+    has_existing_schema = any((existing_product_columns, existing_movement_columns, existing_sale_columns, existing_sale_item_columns))
+    if needs_schema_backup and has_existing_schema:
+        database_path = Path(connection.settings_dict["NAME"])
+        backup_path = database_path.with_name(
+            f"{database_path.name}.bak-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
+        )
+        backup_connection = sqlite3.connect(str(backup_path))
+        try:
+            connection.connection.backup(backup_connection)
+        finally:
+            backup_connection.close()
+        print(f"Copia de seguridad de la base creada en {backup_path.name}")
     for statement in schema_statements:
         cursor.execute(statement)
+
+    # Additive migration for Sprint 4/5: keep existing inventory records and
+    # add nullable receiving metadata to databases created by Sprint 3.
+    cursor.execute("PRAGMA table_info(products)")
+    product_columns = {column[1] for column in cursor.fetchall()}
+    cursor.execute("PRAGMA table_info(movements)")
+    movement_columns = {column[1] for column in cursor.fetchall()}
+    if "supplier" not in product_columns:
+        cursor.execute("ALTER TABLE products ADD COLUMN supplier VARCHAR(255) NULL")
+    if "received_date" not in product_columns:
+        cursor.execute("ALTER TABLE products ADD COLUMN received_date DATE NULL")
+    if "unit_cost" not in product_columns:
+        cursor.execute("ALTER TABLE products ADD COLUMN unit_cost DECIMAL(12, 2) NULL")
+        # Existing records use their former price as an initial cost estimate.
+        cursor.execute("UPDATE products SET unit_cost = price WHERE unit_cost IS NULL AND price IS NOT NULL")
+    if "supplier" not in movement_columns:
+        cursor.execute("ALTER TABLE movements ADD COLUMN supplier VARCHAR(255) NULL")
+    if "received_date" not in movement_columns:
+        cursor.execute("ALTER TABLE movements ADD COLUMN received_date DATE NULL")
+
+    cursor.execute("PRAGMA table_info(sales)")
+    sale_columns = {column[1] for column in cursor.fetchall()}
+    if "customer_document" not in sale_columns:
+        cursor.execute("ALTER TABLE sales ADD COLUMN customer_document VARCHAR(30) NULL")
+    if "invoice_number" not in sale_columns:
+        cursor.execute("ALTER TABLE sales ADD COLUMN invoice_number VARCHAR(20) NULL")
+    cursor.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_sales_invoice_number ON sales(invoice_number) WHERE invoice_number IS NOT NULL")
+
+    cursor.execute("PRAGMA table_info(sale_items)")
+    sale_item_columns = {column[1] for column in cursor.fetchall()}
+    if "tax_rate" not in sale_item_columns:
+        cursor.execute("ALTER TABLE sale_items ADD COLUMN tax_rate DECIMAL(5, 2) NOT NULL DEFAULT 0")
+        cursor.execute("UPDATE sale_items SET tax_rate = 19.00")
+    if "tax_amount" not in sale_item_columns:
+        cursor.execute("ALTER TABLE sale_items ADD COLUMN tax_amount DECIMAL(14, 2) NOT NULL DEFAULT 0")
+        cursor.execute("UPDATE sale_items SET tax_amount = ROUND(subtotal * 19.00 / 119.00, 2)")
+
+    cursor.execute("CREATE TABLE IF NOT EXISTS invoice_sequences (id INTEGER PRIMARY KEY CHECK (id = 1), last_value INTEGER NOT NULL DEFAULT 0)")
+    cursor.execute("INSERT OR IGNORE INTO invoice_sequences (id, last_value) VALUES (1, 0)")
+    cursor.execute("SELECT COUNT(*) FROM sales WHERE invoice_number IS NULL")
+    unnumbered_sales = cursor.fetchone()[0]
+    if unnumbered_sales:
+        cursor.execute("SELECT last_value FROM invoice_sequences WHERE id = 1")
+        next_number = cursor.fetchone()[0]
+        cursor.execute("SELECT id FROM sales WHERE invoice_number IS NULL ORDER BY created_at, id")
+        for (sale_id,) in cursor.fetchall():
+            next_number += 1
+            cursor.execute("UPDATE sales SET invoice_number = ? WHERE id = ?", (f"DEF-{next_number:06d}", sale_id))
+        cursor.execute("UPDATE invoice_sequences SET last_value = ? WHERE id = 1", (next_number,))
 
 from api.models import User
 
@@ -446,8 +554,8 @@ def load_seed_snapshot() -> None:
                     """
                     INSERT INTO products
                         (id, name, description, category_id, unit, current_stock,
-                         min_stock, price, created_at, expiry_date)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                         min_stock, price, unit_cost, created_at, expiry_date)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                     """,
                     [
                         product["id"],
@@ -458,6 +566,7 @@ def load_seed_snapshot() -> None:
                         product["current_stock"],
                         product["min_stock"],
                         product["price"],
+                        product.get("unit_cost", product.get("price")),
                         product["created_at"],
                         product["expiry_date"],
                     ],

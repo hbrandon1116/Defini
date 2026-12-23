@@ -1,10 +1,13 @@
 import os
 from pathlib import Path
+from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = Path(os.environ.get("INVENTARIO_DATA_DIR", BASE_DIR / "data"))
 
-SECRET_KEY = os.environ.get("SESSION_SECRET", "local-only-session-key")
+SECRET_KEY = os.environ.get("SESSION_SECRET")
+if not SECRET_KEY:
+    raise ImproperlyConfigured("Define SESSION_SECRET o inicia la API con run.py para generar la clave local.")
 DEBUG = False
 # This package is designed for trusted local networks. The Django development
 # server binds to the host's LAN interfaces so other devices can connect.
@@ -19,6 +22,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
 ]
 
 ROOT_URLCONF = "inventario.urls"
